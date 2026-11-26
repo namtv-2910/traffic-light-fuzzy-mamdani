@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mô phỏng đèn giao thông ngã tư — Mamdani</title>
+  <script src="https://cdn.plot.ly/plotly-3.1.0.min.js"></script>
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">MÔ HÌNH NGHIÊN CỨU · MAMDANI</p>
+        <h1>Điều phối giao thông ngã tư</h1>
+        <p class="subtitle">Số xe theo từng hướng và làn rẽ · đèn hai trục · người đi bộ tự qua</p>
+      </div>
+      <span class="status">Chỉ mô phỏng</span>
+    </header>
+
+    <section class="notice">
+      Mô hình học thuật, không kết nối cảm biến hoặc điều khiển đèn thật. Mỗi xe nhập vào được mô phỏng riêng; xe đi thẳng là phần còn lại sau số xe rẽ.
+    </section>
+
+    <section class="layout">
+      <aside class="panel controls">
+        <h2>Dữ liệu giao lộ</h2>
+        <form id="calc-form" novalidate>
+          <fieldset>
+            <legend>Xe theo hướng (tối đa 50 xe / hướng)</legend>
+            <div class="approach-input-grid">
+              <fieldset class="approach-card">
+                <legend>Bắc</legend>
+                <div class="input-grid">
+                  <label for="vehicle-north-total">Tổng
+                    <input id="vehicle-north-total" type="number" min="0" max="50" step="1" value="28" required>
+                  </label>
+                  <label for="vehicle-north-left">Rẽ trái
+                    <input id="vehicle-north-left" type="number" min="0" max="50" step="1" value="3" required>
+                  </label>
+                  <label for="vehicle-north-right">Rẽ phải
+                    <input id="vehicle-north-right" type="number" min="0" max="50" step="1" value="4" required>
+                  </label>
+                </div>
+                <small>Đi thẳng: <span id="vehicle-north-straight">21</span></small>
+              </fieldset>
+              <fieldset class="approach-card">
+                <legend>Nam</legend>
+                <div class="input-grid">
+                  <label for="vehicle-south-total">Tổng
+                    <input id="vehicle-south-total" type="number" min="0" max="50" step="1" value="22" required>
+                  </label>
+                  <label for="vehicle-south-left">Rẽ trái
+                    <input id="vehicle-south-left" type="number" min="0" max="50" step="1" value="2" required>
+                  </label>
+                  <label for="vehicle-south-right">Rẽ phải
+                    <input id="vehicle-south-right" type="number" min="0" max="50" step="1" value="3" required>
+                  </label>
+                </div>
+                <small>Đi thẳng: <span id="vehicle-south-straight">17</span></small>
+              </fieldset>
+              <fieldset class="approach-card">
+                <legend>Đông</legend>
+                <div class="input-grid">
+                  <label for="vehicle-east-total">Tổng
+                    <input id="vehicle-east-total" type="number" min="0" max="50" step="1" value="16" required>
+                  </label>
+                  <label for="vehicle-east-left">Rẽ trái
+                    <input id="vehicle-east-left" type="number" min="0" max="50" step="1" value="2" required>
+                  </label>
+                  <label for="vehicle-east-right">Rẽ phải
+                    <input id="vehicle-east-right" type="number" min="0" max="50" step="1" value="2" required>
+                  </label>
+                </div>
+                <small>Đi thẳng: <span id="vehicle-east-straight">12</span></small>
+              </fieldset>
+              <fieldset class="approach-card">
+                <legend>Tây</legend>
+                <div class="input-grid">
+                  <label for="vehicle-west-total">Tổng
+                    <input id="vehicle-west-total" type="number" min="0" max="50" step="1" value="12" required>
+                  </label>
+                  <label for="vehicle-west-left">Rẽ trái
+                    <input id="vehicle-west-left" type="number" min="0" max="50" step="1" value="1" required>
+                  </label>
+                  <label for="vehicle-west-right">Rẽ phải
+                    <input id="vehicle-west-right" type="number" min="0" max="50" step="1" value="2" required>
+                  </label>
+                </div>
+                <small>Đi thẳng: <span id="vehicle-west-straight">9</span></small>
+              </fieldset>
+            </div>
+            <p class="field-help">Số xe rẽ trái + rẽ phải không được lớn hơn tổng. Xe đi thẳng được tự tính.</p>
+          </fieldset>
+          <button type="submit">Tính lịch pha đèn</button>
+          <p id="error" class="error" role="alert"></p>
+        </form>
+
+        <div class="result" aria-live="polite">
+          <span>Tổng thời gian chu kỳ mô phỏng</span>
+          <strong><b id="cycle-value">—</b> giây</strong>
+          <small id="result-label">Nhập dữ liệu để bắt đầu</small>
+        </div>
+        <div id="phase-results" class="phase-results"></div>
+      </aside>
+
+      <section class="panel simulator-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Mô phỏng ngã tư 3D</h2>
+            <p>Đèn đỏ dừng xe · vàng báo sắp đổi pha · xanh cho xe đi và người đi bộ qua đường an toàn.</p>
+          </div>
+          <span id="sim-status" class="sim-status">Sẵn sàng</span>
+        </div>
+        <div id="intersection-scene" class="scene" role="img" aria-label="Mô phỏng giao lộ ngã tư 3D">
+          <div id="scene-loading" class="scene-message">Đang tải mô hình 3D…</div>
+        </div>
+        <p id="vehicle-scene-counts" class="scene-counts"></p>
+        <p class="scene-note"><strong>Vạch zebra</strong> là lối sang đường. Người đi bộ tự qua khi xe trên phần đường xung đột đang đỏ; cột đèn thể hiện đỏ, vàng hoặc xanh theo pha.</p>
+        <div class="sim-controls">
+          <button id="play-button" type="button" class="secondary-button">▶ Phát</button>
+          <button id="reset-button" type="button" class="secondary-button">↺ Đặt lại</button>
+          <label for="speed-control">Tốc độ mô phỏng
+            <select id="speed-control">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select>
+          </label>
+        </div>
+        <div class="phase-progress">
+          <div class="progress-label"><span id="phase-label">Pha: —</span><span id="phase-clock">—</span></div>
+          <div class="progress-track"><div id="phase-progress-bar"></div></div>
+          <ol id="phase-timeline" class="phase-timeline"></ol>
+        </div>
+      </section>
+
+      <aside class="panel explanation">
+        <h2>Hai trục điều khiển</h2>
+        <div class="metric-grid">
+          <div><span>Trục Bắc ↔ Nam</span><strong id="ns-demand">—</strong><small id="ns-memberships">—</small></div>
+          <div><span>Trục Đông ↔ Tây</span><strong id="ew-demand">—</strong><small id="ew-memberships">—</small></div>
+        </div>
+        <h3>Luật fuzzy kích hoạt</h3>
+        <div id="rule-list"><p>Nhập dữ liệu để xem luật.</p></div>
+        <p class="method-note">Tổng xe hai hướng đối diện được lấy trung bình làm nhu cầu mỗi trục. Số xe rẽ chỉ quyết định đường đi trong 3D, không đổi lịch đèn. Người đi bộ tự qua theo pha an toàn, không cần nhập dữ liệu.</p>
+      </aside>
+
+      <section class="panel chart-panel">
+        <div id="membership-chart" class="chart"></div>
+      </section>
+      <section class="panel surface-panel">
+        <div id="surface-chart" class="chart"></div>
+      </section>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+  <script type="module" src="/static/simulator.js"></script>
+</body>
+</html>
