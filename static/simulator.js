@@ -1,3 +1,5 @@
+import {signalColor, signalSecondsRemaining} from "./signal-status.js";
+
 const sceneElement = document.querySelector("#intersection-scene");
 const messageElement = document.querySelector("#scene-loading");
 const phaseNames = {
@@ -124,6 +126,51 @@ function startSimulator(THREE) {
   addCompass("TÂY", -23, 0);
   addCompass("ĐÔNG", 23, 0);
 
+  const countdownColors = {red: "#ff7777", yellow: "#ffd65a", green: "#64ee9e"};
+
+  function makeSignalCountdown(root) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 192;
+    canvas.height = 96;
+    const context = canvas.getContext("2d");
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }));
+    sprite.position.y = 4.72;
+    sprite.scale.set(3, 1.5, 1);
+    sprite.visible = false;
+    root.add(sprite);
+
+    let lastColor;
+    let lastSeconds;
+    return (color, seconds) => {
+      if (color === lastColor && seconds === lastSeconds) return;
+      lastColor = color;
+      lastSeconds = seconds;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.beginPath();
+      context.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 16);
+      context.fillStyle = "#111923";
+      context.fill();
+      context.strokeStyle = countdownColors[color];
+      context.lineWidth = 4;
+      context.stroke();
+      context.fillStyle = countdownColors[color];
+      context.font = "bold 70px monospace";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(String(seconds), canvas.width / 2, canvas.height / 2 + 3);
+      texture.needsUpdate = true;
+      sprite.visible = true;
+    };
+  }
+
   function makeSignal(rotation) {
     const root = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.2, 10), material("#555e68"));
@@ -152,9 +199,10 @@ function startSimulator(THREE) {
       root.add(glow);
       glowLights[color] = glow;
     }
+    const updateCountdown = makeSignalCountdown(root);
     root.rotation.y = rotation;
     scene.add(root);
-    return {root, bulbs, glowLights};
+    return {root, bulbs, glowLights, updateCountdown};
   }
 
   const signalPositions = {
@@ -334,6 +382,8 @@ function startSimulator(THREE) {
   let playing = false;
   let simulationSpeed = 2;
   let lastFrame = 0;
+  const phaseClock = document.querySelector("#phase-clock");
+  const phaseProgressBar = document.querySelector("#phase-progress-bar");
 
   function phaseForNow() {
     return phases[phaseIndex] || null;
@@ -342,23 +392,20 @@ function startSimulator(THREE) {
   function updateSignals() {
     const phase = phaseForNow();
     for (const [direction, signal] of Object.entries(signals)) {
-      const vehicleGreen = phase?.movement === "vehicles" && phase.active_approaches.includes(direction);
-      const inYellow = vehicleGreen && phaseElapsed > Math.max(0, phase.seconds - 2.5);
-      const lit = inYellow ? "yellow" : vehicleGreen ? "green" : "red";
+      const lit = signalColor(phase, phaseElapsed, direction);
       for (const [color, bulbMaterial] of Object.entries(signal.bulbs)) {
         const isLit = color === lit;
         bulbMaterial.emissiveIntensity = isLit ? 2.2 : 0.04;
         signal.glowLights[color].intensity = isLit ? 0.7 : 0;
       }
+      if (phase) signal.updateCountdown(lit, signalSecondsRemaining(phase, phaseElapsed, lit));
     }
   }
 
   function updateCars(delta) {
     const phase = phaseForNow();
-    const inYellow = phase && phaseElapsed > Math.max(0, phase.seconds - 2.5);
     for (const [direction, cars] of Object.entries(carGroups)) {
-      const canMove = playing && !inYellow
-        && phase?.movement === "vehicles" && phase.active_approaches.includes(direction);
+      const canMove = playing && signalColor(phase, phaseElapsed, direction) === "green";
       for (const [index, car] of cars.entries()) {
         const clearingIntersection = car.progress > car.stopProgress;
         if (playing && (canMove || clearingIntersection)) {
@@ -399,14 +446,18 @@ function startSimulator(THREE) {
     }
   }
 
+  function updateCountdowns() {
+    const phase = phaseForNow();
+    if (!phase) return;
+    const clockText = `${Math.max(0, phase.seconds - phaseElapsed).toFixed(1)} giây còn lại`;
+    if (phaseClock.textContent !== clockText) phaseClock.textContent = clockText;
+    phaseProgressBar.style.width = `${Math.min(100, phaseElapsed / phase.seconds * 100)}%`;
+  }
+
   function updateTimeline() {
     const phase = phaseForNow();
     const label = document.querySelector("#phase-label");
-    const clock = document.querySelector("#phase-clock");
-    const bar = document.querySelector("#phase-progress-bar");
     label.textContent = phase ? `Pha ${phaseIndex + 1}/${phases.length}: ${phase.label}` : "Pha: —";
-    clock.textContent = phase ? `${Math.max(0, phase.seconds - phaseElapsed).toFixed(1)} giây còn lại` : "—";
-    bar.style.width = phase ? `${Math.min(100, phaseElapsed / phase.seconds * 100)}%` : "0";
     const timeline = document.querySelector("#phase-timeline");
     timeline.replaceChildren();
     phases.forEach((item, index) => {
@@ -427,6 +478,7 @@ function startSimulator(THREE) {
     updateSignals();
     updatePedestrians();
     updateTimeline();
+    updateCountdowns();
   }
 
   document.querySelector("#play-button").addEventListener("click", () => {
@@ -446,6 +498,7 @@ function startSimulator(THREE) {
     updateCars(0);
     updatePedestrians();
     updateTimeline();
+    updateCountdowns();
   });
   document.querySelector("#speed-control").addEventListener("change", (event) => {
     simulationSpeed = Number(event.target.value);
@@ -476,6 +529,7 @@ function startSimulator(THREE) {
         advanced = true;
       }
       if (advanced) updateTimeline();
+      updateCountdowns();
     }
     updateSignals();
     updateCars(delta);
