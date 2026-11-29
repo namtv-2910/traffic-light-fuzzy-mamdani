@@ -1,8 +1,10 @@
-# Mô phỏng điều khiển đèn giao thông ngã tư — Mamdani
+# Điều phối giao thông ngã tư — CNN từ đầu & Logic mờ Mamdani
 
-Ứng dụng Flask mô phỏng giao lộ bốn hướng bằng hệ suy diễn mờ Mamdani. Ứng dụng nhận tổng xe cùng số xe rẽ trái/phải theo từng hướng, tính lịch đèn hai pha, giải thích luật được kích hoạt, hiển thị biểu đồ và hoạt cảnh 3D tương tác.
+Ứng dụng Flask kết hợp hai chức năng nghiên cứu học thuật:
+1. **Chức năng 1 — Mô phỏng giao lộ 3D & Hệ suy diễn mờ Mamdani**: Nhận lưu lượng xe 4 hướng (Bắc, Nam, Đông, Tây), tính lịch pha đèn tối ưu bằng 9 luật mờ Mamdani, so sánh hiệu quả với đèn chu kỳ cố định (35s/pha), hiển thị biểu đồ Plotly và hoạt cảnh 3D tương tác (Three.js + OrbitControls).
+2. **Chức năng 2 — Mạng CNN tự xây dựng từ đầu bằng NumPy (`cnn_traffic.py`)**: Tự cài đặt toàn bộ `Conv2D`, `ReLU`, `MaxPool2D`, `Flatten`, `Dense`, `Dropout`, `Softmax`, lan truyền ngược (`Backpropagation`) và bộ tối ưu `Adam` thuần NumPy (không dùng PyTorch/TensorFlow) để nhận diện mật độ (`Thưa`, `Vừa`, `Đông`), ước lượng số xe (0–50) và trực quan hóa bản đồ đặc trưng (Feature Maps) từ ảnh camera giả lập hoặc ảnh thật, sau đó đẩy trực tiếp sang mô phỏng Fuzzy & 3D.
 
-> Đây là mô hình học thuật, không kết nối camera/cảm biến và không điều khiển đèn giao thông thật. Mỗi xe nhập vào được tạo thành một xe trong hoạt cảnh 3D.
+> Đây là mô hình học thuật, không kết nối phần cứng điều khiển đèn giao thông thật.
 
 ## Chạy trên Windows
 
@@ -16,29 +18,35 @@ py -m pip install -r requirements.txt
 py app.py
 ```
 
-Mở `http://127.0.0.1:5001` và giữ cửa sổ terminal chạy máy chủ mở. Không mở `templates\index.html` bằng Live Server.
+Mở `http://127.0.0.1:5000` (hoặc cổng được Flask in ra trong terminal) và giữ cửa sổ terminal chạy máy chủ mở. Không mở `templates\index.html` trực tiếp bằng Live Server.
 
-## Mô hình giao thông
+## Chức năng 1: Mô hình giao thông & Cải tiến 3D
 
-Với mỗi hướng Bắc, Nam, Đông, Tây, nhập các số nguyên từ 0–50:
+Với mỗi hướng Bắc, Nam, Đông, Tây, nhập số nguyên từ 0–50:
+- Tổng số xe đang chờ, số xe rẽ trái và rẽ phải (xe đi thẳng được tự tính).
+- Có các **kịch bản mẫu** nhanh (`Cao điểm B–N`, `Cao điểm Đ–T`, `Kẹt xe 4 hướng`, `Đêm vắng`, `Ngẫu nhiên`) và bảng **so sánh thời gian chờ trung bình** giữa Fuzzy Mamdani với đèn chu kỳ cố định 35s.
 
-- Tổng số xe đang chờ.
-- Số xe rẽ trái và rẽ phải; tổng hai số rẽ không được vượt quá tổng số xe. Số xe đi thẳng được tự tính.
+Cải tiến hoạt cảnh 3D (`static/simulator.js`):
+- **Điều khiển camera tự do**: Hỗ trợ xoay/zoom/pan bằng chuột (`OrbitControls`) và 3 góc nhìn nhanh (`Góc nghiêng 3D`, `Từ trên cao`, `Góc phố`).
+- **Đúng làn & Chống đâm xuyên**: Xe xếp vào đúng làn rẽ trái/đi thẳng/rẽ phải trước vạch dừng và giữ khoảng cách an toàn chống chồng xe.
+- **Đa dạng phương tiện & Tín hiệu**: Kết hợp xe máy, ô tô con, xe buýt với đèn phanh đỏ khi dừng, đèn xi-nhan nhấp nháy khi rẽ, cột đèn cần vươn có bảng đếm ngược LED và đèn người đi bộ.
 
-Hai hướng đối diện được lấy trung bình tổng số xe để tính nhu cầu trục Bắc–Nam và Đông–Tây. Lịch đèn có hai pha:
+## Chức năng 2: Mạng CNN thuần NumPy từ đầu
 
-1. Xe trục Bắc–Nam.
-2. Xe trục Đông–Tây.
+Kiến trúc trong `cnn_traffic.py` (đầu vào `3 × 32 × 32` RGB):
+- `Conv2D(3 → 8, 3×3, pad=1)` → `ReLU` → `MaxPool2D(2×2)`
+- `Conv2D(8 → 16, 3×3, pad=1)` → `ReLU` → `MaxPool2D(2×2)`
+- `Flatten(1024)` → `Dense(1024 → 32)` → `ReLU` → `Dropout(0.2)`
+- Hai đầu ra đồng thời: `Softmax(3)` phân loại mật độ (`Thưa`, `Vừa`, `Đông`) và `Sigmoid × 50` ước lượng số xe.
 
-Hoạt cảnh tạo đúng số lượng xe đã nhập và gán xe vào luồng đi thẳng, rẽ trái hoặc rẽ phải tương ứng. Người đi bộ được tạo tự động, không cần nhập số; họ băng qua khi hướng xe xung đột đang đỏ. Các dải sọc là lối đi bộ; vạch trắng ngang làn xe là vạch dừng chờ đèn.
-
-Đèn trên các cột hiển thị đỏ khi hướng dừng, vàng trong 2,5 giây cuối pha và xanh khi hướng được đi. Xe dừng trước vạch khi đỏ/vàng; xe đã qua vạch sẽ đi hết lượt. Số xe rẽ quyết định đường đi 3D, không ảnh hưởng thời lượng fuzzy; thời lượng tính theo tổng xe.
+Trên giao diện tab **CNN từ đầu**, bạn có thể:
+- Huấn luyện lại mạng CNN từ đầu với `Epochs`, `Learning rate`, `Số mẫu` tùy chỉnh và xem đồ thị Loss/Accuracy cùng Ma trận nhầm lẫn.
+- Sinh ảnh camera giả lập hoặc tải ảnh giao thông thật (`.jpg`, `.png`, `.webp`) để xem 24 bản đồ đặc trưng (`Conv1` và `Conv2`).
+- Chạy pipeline 4 hướng (Bắc, Nam, Đông, Tây) và bấm **Đẩy sang Mô phỏng Fuzzy & 3D** để nối kết quả từ CNN sang điều phối đèn giao thông.
 
 ## Hệ fuzzy
 
-Đầu vào xe của hệ Mamdani nằm trong 0–50 và được mô tả bằng các tập `Thưa`, `Vừa`, `Đông`; đầu ra nằm trong 10–120 giây, với các tập `Rất ngắn`, `Ngắn`, `Trung bình`, `Dài`, `Rất dài`. Các hàm thuộc tam giác/hình thang được khai báo trong `fuzzy_controller.py`; tổng hợp dùng `fmax`, giải mờ dùng trọng tâm (`centroid`).
-
-Đối với pha xe, hệ fuzzy được tính hai lần, đổi vai trò nhu cầu trục được ưu tiên và trục cắt ngang. Các luật cụ thể được liệt kê trong mã nguồn và bảng dưới đây:
+Đầu vào xe của hệ Mamdani nằm trong 0–50 (`Thưa`, `Vừa`, `Đông`); đầu ra nằm trong 10–120 giây (`Rất ngắn`, `Ngắn`, `Trung bình`, `Dài`, `Rất dài`), giải mờ trọng tâm (`centroid`).
 
 | Nhu cầu trục được ưu tiên | Nhu cầu trục cắt ngang | Kết quả |
 |---|---|---|
@@ -52,16 +60,17 @@ Hoạt cảnh tạo đúng số lượng xe đã nhập và gán xe vào luồng
 | Đông | Vừa | Dài |
 | Đông | Đông | Trung bình |
 
-Đồ thị mặt điều khiển mô tả thời lượng đèn xanh theo nhu cầu trung bình của hai trục. Biểu đồ và mô hình 3D dùng Plotly và Three.js từ CDN, vì vậy trình duyệt cần kết nối Internet để tải thư viện. Hoạt cảnh hỗ trợ phát/tạm dừng, đặt lại và điều chỉnh tốc độ.
-
 ## API
 
-- `POST /api/intersection` — nhận `vehicles`, mỗi hướng gồm `total`, `left`, `right`; API trả thêm số xe `straight` được tính tự động.
+- `POST /api/intersection` — nhận `vehicles`, trả lịch pha đèn Fuzzy và bảng so sánh với đèn cố định.
 - `POST /api/calculate` — endpoint tương thích cho mô hình hai hướng trước đây.
 - `GET /api/charts` — dữ liệu biểu đồ hàm thuộc và mặt điều khiển Plotly.
+- `GET /api/cnn/status` — thông tin kiến trúc và độ chính xác mô hình CNN.
+- `POST /api/cnn/train` — huấn luyện lại CNN từ đầu bằng NumPy.
+- `POST /api/cnn/sample` — sinh ảnh camera mẫu (1 hướng hoặc 4 hướng) và chạy CNN dự đoán.
+- `POST /api/cnn/predict` — dự đoán 1 ảnh `32×32×3` và trả về Feature Maps.
+- `POST /api/cnn/predict-intersection` — dự đoán bộ 4 ảnh giao lộ và tùy chọn tính luôn lịch pha đèn Fuzzy.
 - `GET /health` — kiểm tra trạng thái máy chủ.
-
-Đầu vào thiếu, không phải số, không hữu hạn hoặc ngoài phạm vi 0–50 trả HTTP 400.
 
 ## Kiểm thử
 

@@ -135,6 +135,60 @@ def evaluate(current_value: float, crossing_value: float) -> dict:
     }
 
 
+def _estimate_axis_delay(demand: float, green_s: float, cycle_s: float) -> float:
+    """Estimate average waiting delay (seconds/vehicle) for an axis given demand and signal timing."""
+    if demand <= 0:
+        return 0.0
+    red_s = max(0.0, cycle_s - green_s)
+    green_ratio = green_s / max(cycle_s, 1.0)
+    # Uniform arrival delay: 0.5 * cycle * (1 - green_ratio)^2 / (1 - saturation_ratio)
+    # Vehicles served per phase roughly scale with green_s * 0.65 (3 lanes)
+    capacity_per_cycle = max(1.0, green_s * 0.65)
+    saturation = min(0.92, demand / capacity_per_cycle)
+    base_delay = 0.5 * cycle_s * ((1.0 - green_ratio) ** 2) / max(0.12, 1.0 - saturation * 0.65)
+    # Overflow penalty if queued demand exceeds what clears in one green phase
+    overflow = max(0.0, demand - capacity_per_cycle)
+    overflow_penalty = overflow * (red_s / max(capacity_per_cycle, 1.0)) * 1.4
+    return float(round(base_delay + overflow_penalty, 1))
+
+
+def compute_signal_comparison(ns_demand: float, ew_demand: float, ns_green: float, ew_green: float) -> dict[str, Any]:
+    """Compare Mamdani Fuzzy timing against a standard fixed-time (35s/35s) controller."""
+    fuzzy_cycle = ns_green + ew_green
+    fixed_green = 35.0
+    fixed_cycle = fixed_green * 2
+
+    total_demand = ns_demand + ew_demand
+    if total_demand <= 0:
+        return {
+            "fuzzy_avg_wait": 0.0,
+            "fixed_avg_wait": 0.0,
+            "wait_reduction_pct": 0.0,
+            "fixed_phase_seconds": fixed_green,
+            "fixed_cycle_seconds": fixed_cycle,
+            "fuzzy_cycle_seconds": round(fuzzy_cycle, 1),
+        }
+
+    fuzzy_wait = (
+        ns_demand * _estimate_axis_delay(ns_demand, ns_green, fuzzy_cycle)
+        + ew_demand * _estimate_axis_delay(ew_demand, ew_green, fuzzy_cycle)
+    ) / total_demand
+    fixed_wait = (
+        ns_demand * _estimate_axis_delay(ns_demand, fixed_green, fixed_cycle)
+        + ew_demand * _estimate_axis_delay(ew_demand, fixed_green, fixed_cycle)
+    ) / total_demand
+
+    reduction = ((fixed_wait - fuzzy_wait) / fixed_wait * 100.0) if fixed_wait > 0 else 0.0
+    return {
+        "fuzzy_avg_wait": round(fuzzy_wait, 1),
+        "fixed_avg_wait": round(fixed_wait, 1),
+        "wait_reduction_pct": round(reduction, 1),
+        "fixed_phase_seconds": fixed_green,
+        "fixed_cycle_seconds": fixed_cycle,
+        "fuzzy_cycle_seconds": round(fuzzy_cycle, 1),
+    }
+
+
 def evaluate_intersection(vehicles: dict[str, dict[str, int]]) -> dict:
     """Evaluate vehicle demand in two exclusive phases; turning counts select routes."""
     totals = {approach: vehicles[approach]["total"] for approach in APPROACHES}
@@ -162,6 +216,13 @@ def evaluate_intersection(vehicles: dict[str, dict[str, int]]) -> dict:
         },
     ]
 
+    comparison = compute_signal_comparison(
+        ns_vehicles,
+        ew_vehicles,
+        ns_result["green_seconds"],
+        ew_result["green_seconds"],
+    )
+
     return {
         "inputs": {"vehicles": vehicles},
         "vehicle_demand": {
@@ -174,6 +235,7 @@ def evaluate_intersection(vehicles: dict[str, dict[str, int]]) -> dict:
         },
         "phases": phases,
         "cycle_seconds": round(sum(phase["seconds"] for phase in phases), 1),
+        "comparison": comparison,
         "label": "Gợi ý mô phỏng 2 pha",
     }
 

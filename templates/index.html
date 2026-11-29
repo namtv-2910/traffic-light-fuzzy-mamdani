@@ -1,164 +1,411 @@
 <!doctype html>
 <html lang="vi">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mô phỏng đèn giao thông ngã tư — Mamdani</title>
+  <title>Điều phối giao thông ngã tư — CNN & Logic mờ Mamdani</title>
   <script src="https://cdn.plot.ly/plotly-3.1.0.min.js"></script>
   <script type="importmap">
-    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
   </script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
+
 <body>
   <main class="shell">
     <header class="page-header">
       <div>
-        <p class="eyebrow">MÔ HÌNH NGHIÊN CỨU · MAMDANI</p>
-        <h1>Điều phối giao thông ngã tư</h1>
-        <p class="subtitle">Số xe theo từng hướng và làn rẽ · đèn hai trục · người đi bộ tự qua</p>
+        <p class="eyebrow">ĐỀ TÀI NGHIÊN CỨU · MAMDANI FUZZY &amp; CNN TỪ ĐẦU (NUMPY)</p>
+        <h1>Điều phối giao thông ngã tư thông minh</h1>
+        <p class="subtitle">Chức năng 1: Mô phỏng 3D &amp; Logic mờ Mamdani · Chức năng 2: Mạng CNN tự xây dựng từ đầu
+          bằng NumPy</p>
       </div>
-      <span class="status">Chỉ mô phỏng</span>
+      <div class="header-actions">
+        <nav class="mode-tabs" role="tablist" aria-label="Chế độ chức năng">
+          <button id="tab-sim" type="button" class="tab-btn active" role="tab" aria-selected="true">
+            🚦 Chức năng 1: Mô phỏng Fuzzy &amp; 3D
+          </button>
+          <button id="tab-cnn" type="button" class="tab-btn" role="tab" aria-selected="false">
+            🧠 Chức năng 2: CNN từ đầu (NumPy)
+          </button>
+        </nav>
+      </div>
     </header>
 
     <section class="notice">
-      Mô hình học thuật, không kết nối cảm biến hoặc điều khiển đèn thật. Mỗi xe nhập vào được mô phỏng riêng; xe đi thẳng là phần còn lại sau số xe rẽ.
+      <span><strong>Kiến trúc hệ thống:</strong> Chức năng 2 tự xây dựng mạng CNN thuần NumPy (Conv2D, ReLU, MaxPool2D,
+        Flatten, Dense, Backpropagation) để nhận diện mật độ và đếm xe từ ảnh camera; kết quả có thể đẩy trực tiếp sang
+        Chức năng 1 (hệ suy diễn mờ Mamdani + mô phỏng 3D).</span>
     </section>
 
-    <section class="layout">
-      <aside class="panel controls">
-        <h2>Dữ liệu giao lộ</h2>
-        <form id="calc-form" novalidate>
-          <fieldset>
-            <legend>Xe theo hướng (tối đa 50 xe / hướng)</legend>
-            <div class="approach-input-grid">
-              <fieldset class="approach-card">
-                <legend>Bắc</legend>
-                <div class="input-grid">
-                  <label for="vehicle-north-total">Tổng
-                    <input id="vehicle-north-total" type="number" min="0" max="50" step="1" value="28" required>
-                  </label>
-                  <label for="vehicle-north-left">Rẽ trái
-                    <input id="vehicle-north-left" type="number" min="0" max="50" step="1" value="3" required>
-                  </label>
-                  <label for="vehicle-north-right">Rẽ phải
-                    <input id="vehicle-north-right" type="number" min="0" max="50" step="1" value="4" required>
-                  </label>
-                </div>
-                <small>Đi thẳng: <span id="vehicle-north-straight">21</span></small>
-              </fieldset>
-              <fieldset class="approach-card">
-                <legend>Nam</legend>
-                <div class="input-grid">
-                  <label for="vehicle-south-total">Tổng
-                    <input id="vehicle-south-total" type="number" min="0" max="50" step="1" value="22" required>
-                  </label>
-                  <label for="vehicle-south-left">Rẽ trái
-                    <input id="vehicle-south-left" type="number" min="0" max="50" step="1" value="2" required>
-                  </label>
-                  <label for="vehicle-south-right">Rẽ phải
-                    <input id="vehicle-south-right" type="number" min="0" max="50" step="1" value="3" required>
-                  </label>
-                </div>
-                <small>Đi thẳng: <span id="vehicle-south-straight">17</span></small>
-              </fieldset>
-              <fieldset class="approach-card">
-                <legend>Đông</legend>
-                <div class="input-grid">
-                  <label for="vehicle-east-total">Tổng
-                    <input id="vehicle-east-total" type="number" min="0" max="50" step="1" value="16" required>
-                  </label>
-                  <label for="vehicle-east-left">Rẽ trái
-                    <input id="vehicle-east-left" type="number" min="0" max="50" step="1" value="2" required>
-                  </label>
-                  <label for="vehicle-east-right">Rẽ phải
-                    <input id="vehicle-east-right" type="number" min="0" max="50" step="1" value="2" required>
-                  </label>
-                </div>
-                <small>Đi thẳng: <span id="vehicle-east-straight">12</span></small>
-              </fieldset>
-              <fieldset class="approach-card">
-                <legend>Tây</legend>
-                <div class="input-grid">
-                  <label for="vehicle-west-total">Tổng
-                    <input id="vehicle-west-total" type="number" min="0" max="50" step="1" value="12" required>
-                  </label>
-                  <label for="vehicle-west-left">Rẽ trái
-                    <input id="vehicle-west-left" type="number" min="0" max="50" step="1" value="1" required>
-                  </label>
-                  <label for="vehicle-west-right">Rẽ phải
-                    <input id="vehicle-west-right" type="number" min="0" max="50" step="1" value="2" required>
-                  </label>
-                </div>
-                <small>Đi thẳng: <span id="vehicle-west-straight">9</span></small>
-              </fieldset>
-            </div>
-            <p class="field-help">Số xe rẽ trái + rẽ phải không được lớn hơn tổng. Xe đi thẳng được tự tính.</p>
-          </fieldset>
-          <button type="submit">Tính lịch pha đèn</button>
-          <p id="error" class="error" role="alert"></p>
-        </form>
-
-        <div class="result" aria-live="polite">
-          <span>Tổng thời gian chu kỳ mô phỏng</span>
-          <strong><b id="cycle-value">—</b> giây</strong>
-          <small id="result-label">Nhập dữ liệu để bắt đầu</small>
-        </div>
-        <div id="phase-results" class="phase-results"></div>
-      </aside>
-
-      <section class="panel simulator-panel">
-        <div class="section-heading">
-          <div>
-            <h2>Mô phỏng ngã tư 3D</h2>
-            <p>Đèn đỏ dừng xe · vàng báo sắp đổi pha · xanh cho xe đi và người đi bộ qua đường an toàn.</p>
+    <!-- TAB 1: FUZZY MAMDANI & 3D SIMULATOR -->
+    <section id="panel-sim" class="tab-panel active">
+      <section class="layout">
+        <aside class="panel controls">
+          <div class="panel-title-row">
+            <h2>Dữ liệu giao lộ</h2>
+            <span id="cnn-source-badge" class="badge-cnn hidden">Từ CNN</span>
           </div>
-          <span id="sim-status" class="sim-status">Sẵn sàng</span>
-        </div>
-        <div id="intersection-scene" class="scene" role="img" aria-label="Mô phỏng giao lộ ngã tư 3D">
-          <div id="scene-loading" class="scene-message">Đang tải mô hình 3D…</div>
-        </div>
-        <p id="vehicle-scene-counts" class="scene-counts"></p>
-        <p class="scene-note"><strong>Vạch zebra</strong> là lối sang đường. Người đi bộ tự qua khi xe trên phần đường xung đột đang đỏ; cột đèn thể hiện đỏ, vàng hoặc xanh theo pha.</p>
-        <div class="sim-controls">
-          <button id="play-button" type="button" class="secondary-button">▶ Phát</button>
-          <button id="reset-button" type="button" class="secondary-button">↺ Đặt lại</button>
-          <label for="speed-control">Tốc độ mô phỏng
-            <select id="speed-control">
-              <option value="1">1×</option>
-              <option value="2" selected>2×</option>
-              <option value="4">4×</option>
-              <option value="8">8×</option>
-            </select>
-          </label>
-        </div>
-        <div class="phase-progress">
-          <div class="progress-label"><span id="phase-label">Pha: —</span><span id="phase-clock">—</span></div>
-          <div class="progress-track"><div id="phase-progress-bar"></div></div>
-          <ol id="phase-timeline" class="phase-timeline"></ol>
-        </div>
-      </section>
 
-      <aside class="panel explanation">
-        <h2>Hai trục điều khiển</h2>
-        <div class="metric-grid">
-          <div><span>Trục Bắc ↔ Nam</span><strong id="ns-demand">—</strong><small id="ns-memberships">—</small></div>
-          <div><span>Trục Đông ↔ Tây</span><strong id="ew-demand">—</strong><small id="ew-memberships">—</small></div>
-        </div>
-        <h3>Luật fuzzy kích hoạt</h3>
-        <div id="rule-list"><p>Nhập dữ liệu để xem luật.</p></div>
-        <p class="method-note">Tổng xe hai hướng đối diện được lấy trung bình làm nhu cầu mỗi trục. Số xe rẽ chỉ quyết định đường đi trong 3D, không đổi lịch đèn. Người đi bộ tự qua theo pha an toàn, không cần nhập dữ liệu.</p>
-      </aside>
+          <div class="preset-bar">
+            <span class="preset-label">Kịch bản nhanh:</span>
+            <div class="preset-buttons">
+              <button type="button" class="chip-btn" data-preset="ns_rush">Cao điểm B–N</button>
+              <button type="button" class="chip-btn" data-preset="ew_rush">Cao điểm Đ–T</button>
+              <button type="button" class="chip-btn" data-preset="jam">Kẹt xe 4 hướng</button>
+              <button type="button" class="chip-btn" data-preset="quiet">Đêm vắng</button>
+              <button type="button" class="chip-btn" data-preset="random">Ngẫu nhiên</button>
+            </div>
+          </div>
 
-      <section class="panel chart-panel">
-        <div id="membership-chart" class="chart"></div>
+          <form id="calc-form" novalidate>
+            <fieldset>
+              <legend>Xe theo hướng (0–50 xe / hướng)</legend>
+              <div class="approach-input-grid">
+                <fieldset class="approach-card">
+                  <legend>Bắc</legend>
+                  <div class="input-grid">
+                    <label for="vehicle-north-total">Tổng
+                      <input id="vehicle-north-total" type="number" min="0" max="50" step="1" value="28" required>
+                    </label>
+                    <label for="vehicle-north-left">Rẽ trái
+                      <input id="vehicle-north-left" type="number" min="0" max="50" step="1" value="3" required>
+                    </label>
+                    <label for="vehicle-north-right">Rẽ phải
+                      <input id="vehicle-north-right" type="number" min="0" max="50" step="1" value="4" required>
+                    </label>
+                  </div>
+                  <small>Đi thẳng: <span id="vehicle-north-straight">21</span></small>
+                </fieldset>
+                <fieldset class="approach-card">
+                  <legend>Nam</legend>
+                  <div class="input-grid">
+                    <label for="vehicle-south-total">Tổng
+                      <input id="vehicle-south-total" type="number" min="0" max="50" step="1" value="22" required>
+                    </label>
+                    <label for="vehicle-south-left">Rẽ trái
+                      <input id="vehicle-south-left" type="number" min="0" max="50" step="1" value="2" required>
+                    </label>
+                    <label for="vehicle-south-right">Rẽ phải
+                      <input id="vehicle-south-right" type="number" min="0" max="50" step="1" value="3" required>
+                    </label>
+                  </div>
+                  <small>Đi thẳng: <span id="vehicle-south-straight">17</span></small>
+                </fieldset>
+                <fieldset class="approach-card">
+                  <legend>Đông</legend>
+                  <div class="input-grid">
+                    <label for="vehicle-east-total">Tổng
+                      <input id="vehicle-east-total" type="number" min="0" max="50" step="1" value="16" required>
+                    </label>
+                    <label for="vehicle-east-left">Rẽ trái
+                      <input id="vehicle-east-left" type="number" min="0" max="50" step="1" value="2" required>
+                    </label>
+                    <label for="vehicle-east-right">Rẽ phải
+                      <input id="vehicle-east-right" type="number" min="0" max="50" step="1" value="2" required>
+                    </label>
+                  </div>
+                  <small>Đi thẳng: <span id="vehicle-east-straight">12</span></small>
+                </fieldset>
+                <fieldset class="approach-card">
+                  <legend>Tây</legend>
+                  <div class="input-grid">
+                    <label for="vehicle-west-total">Tổng
+                      <input id="vehicle-west-total" type="number" min="0" max="50" step="1" value="12" required>
+                    </label>
+                    <label for="vehicle-west-left">Rẽ trái
+                      <input id="vehicle-west-left" type="number" min="0" max="50" step="1" value="1" required>
+                    </label>
+                    <label for="vehicle-west-right">Rẽ phải
+                      <input id="vehicle-west-right" type="number" min="0" max="50" step="1" value="2" required>
+                    </label>
+                  </div>
+                  <small>Đi thẳng: <span id="vehicle-west-straight">9</span></small>
+                </fieldset>
+              </div>
+              <p class="field-help">Số xe rẽ trái + rẽ phải không vượt quá tổng. Xe đi thẳng tự động tính.</p>
+            </fieldset>
+            <button type="submit">Tính lịch pha đèn Fuzzy</button>
+            <p id="error" class="error" role="alert"></p>
+          </form>
+
+          <div class="result" aria-live="polite">
+            <span>Tổng thời gian chu kỳ mô phỏng</span>
+            <strong><b id="cycle-value">—</b> giây</strong>
+            <small id="result-label">Nhập dữ liệu để bắt đầu</small>
+          </div>
+          <div id="phase-results" class="phase-results"></div>
+        </aside>
+
+        <section class="panel simulator-panel">
+          <div class="section-heading">
+            <div>
+              <h2>Mô phỏng ngã tư 3D</h2>
+              <p>Giữ chuột trái để xoay · cuộn để zoom · giữ chuột phải để di chuyển. Có xe máy, ô tô, xe buýt, xi-nhan,
+                đèn phanh &amp; đếm ngược LED.</p>
+            </div>
+            <span id="sim-status" class="sim-status">Sẵn sàng</span>
+          </div>
+
+          <div class="camera-bar">
+            <span>Góc nhìn:</span>
+            <button id="cam-iso" type="button" class="chip-btn">Góc nghiêng 3D</button>
+            <button id="cam-top" type="button" class="chip-btn">Từ trên cao</button>
+            <button id="cam-street" type="button" class="chip-btn">Góc phố</button>
+          </div>
+
+          <div id="intersection-scene" class="scene" role="img" aria-label="Mô phỏng giao lộ ngã tư 3D">
+            <div id="scene-loading" class="scene-message">Đang tải mô hình 3D…</div>
+          </div>
+
+          <div class="telemetry-strip">
+            <div class="telemetry-item">
+              <span>Xe đã qua ngã tư</span>
+              <strong id="sim-passed">0 lượt</strong>
+            </div>
+            <div class="telemetry-item">
+              <span>Xe đang chờ vạch</span>
+              <strong id="sim-queued">0 xe</strong>
+            </div>
+            <div class="telemetry-item">
+              <span>Chờ TB mô phỏng</span>
+              <strong id="sim-avg-wait">0.0s</strong>
+            </div>
+          </div>
+
+          <p id="vehicle-scene-counts" class="scene-counts"></p>
+          <p class="scene-note"><strong>An toàn giao lộ:</strong> Xe xếp đúng làn rẽ trái/thẳng/phải và giữ khoảng cách
+            chống đâm xuyên. Người đi bộ qua đường khi hướng xung đột đang đỏ.</p>
+
+          <div class="sim-controls">
+            <button id="play-button" type="button" class="secondary-button">▶ Phát</button>
+            <button id="reset-button" type="button" class="secondary-button">↺ Đặt lại</button>
+            <label for="speed-control">Tốc độ mô phỏng
+              <select id="speed-control">
+                <option value="1">1×</option>
+                <option value="2" selected>2×</option>
+                <option value="4">4×</option>
+                <option value="8">8×</option>
+              </select>
+            </label>
+          </div>
+          <div class="phase-progress">
+            <div class="progress-label"><span id="phase-label">Pha: —</span><span id="phase-clock">—</span></div>
+            <div class="progress-track">
+              <div id="phase-progress-bar"></div>
+            </div>
+            <ol id="phase-timeline" class="phase-timeline"></ol>
+          </div>
+        </section>
+
+        <aside class="panel explanation">
+          <h2>Hai trục điều khiển</h2>
+          <div class="metric-grid">
+            <div><span>Trục Bắc ↔ Nam</span><strong id="ns-demand">—</strong><small id="ns-memberships">—</small></div>
+            <div><span>Trục Đông ↔ Tây</span><strong id="ew-demand">—</strong><small id="ew-memberships">—</small></div>
+          </div>
+
+          <h3>Hiệu quả Fuzzy vs Đèn cố định (35s)</h3>
+          <div id="comparison-card" class="comparison-card">
+            <div class="cmp-row"><span>Chờ TB (Fuzzy Mamdani)</span><strong id="cmp-fuzzy">—</strong></div>
+            <div class="cmp-row"><span>Chờ TB (Cố định 35s/pha)</span><strong id="cmp-fixed">—</strong></div>
+            <div class="cmp-highlight"><span id="cmp-gain">Nhập dữ liệu để so sánh</span></div>
+          </div>
+
+          <h3>Luật fuzzy kích hoạt</h3>
+          <div id="rule-list">
+            <p>Nhập dữ liệu để xem luật.</p>
+          </div>
+          <p class="method-note">Tổng xe hai hướng đối diện được lấy trung bình làm nhu cầu mỗi trục. Số xe rẽ điều
+            hướng làn trong 3D và hiển thị đèn xi-nhan.</p>
+        </aside>
+
+        <section class="panel chart-panel">
+          <div id="membership-chart" class="chart"></div>
+        </section>
+        <section class="panel surface-panel">
+          <div id="surface-chart" class="chart"></div>
+        </section>
       </section>
-      <section class="panel surface-panel">
-        <div id="surface-chart" class="chart"></div>
-      </section>
+    </section>
+
+    <!-- TAB 2: PURE NUMPY CNN FROM SCRATCH -->
+    <section id="panel-cnn" class="tab-panel">
+      <div class="cnn-grid">
+        <!-- Architecture + Training Lab -->
+        <section class="panel cnn-arch-panel">
+          <div class="section-heading">
+            <div>
+              <h2>1. Kiến trúc &amp; Huấn luyện CNN từ đầu (100% NumPy)</h2>
+              <p>Tự cài đặt Forward &amp; Backpropagation (Adam, He Init, Dropout, L2) không dùng PyTorch/TensorFlow.
+              </p>
+            </div>
+            <span id="cnn-param-badge" class="sim-status">— tham số</span>
+          </div>
+
+          <div id="cnn-arch-pipeline" class="arch-pipeline"></div>
+
+          <div class="cnn-train-box">
+            <h3>Phòng thí nghiệm Huấn luyện (Train from Scratch)</h3>
+            <div class="train-controls">
+              <label>Epochs (5–50)
+                <input id="cnn-epochs" type="number" min="5" max="50" value="18">
+              </label>
+              <label>Learning rate
+                <input id="cnn-lr" type="number" min="0.0005" max="0.05" step="0.0005" value="0.005">
+              </label>
+              <label>Số mẫu ảnh
+                <input id="cnn-samples" type="number" min="60" max="450" step="30" value="180">
+              </label>
+              <button id="cnn-train-btn" type="button">🚀 Huấn luyện lại CNN từ đầu</button>
+            </div>
+            <p id="cnn-train-status" class="field-help">Đang sử dụng bộ trọng số đã huấn luyện sẵn (Pre-trained NumPy
+              weights).</p>
+
+            <div class="cnn-metrics-row">
+              <div class="kpi-box"><span>Train Acc</span><strong id="cnn-train-acc">—</strong></div>
+              <div class="kpi-box"><span>Val Acc</span><strong id="cnn-val-acc">—</strong></div>
+              <div class="kpi-box"><span>Sai số đếm (MAE)</span><strong id="cnn-val-mae">—</strong></div>
+              <div class="kpi-box"><span>Thời gian Train</span><strong id="cnn-duration">—</strong></div>
+            </div>
+
+            <div class="train-charts-split">
+              <div id="cnn-loss-chart" class="mini-chart"></div>
+              <div class="confusion-wrap">
+                <h4>Ma trận nhầm lẫn (Validation)</h4>
+                <div id="cnn-confusion"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Single Image Prediction & Feature Maps -->
+        <section class="panel cnn-inspector-panel">
+          <div class="section-heading">
+            <div>
+              <h2>2. Kiểm thử ảnh &amp; Trực quan hóa Feature Maps</h2>
+              <p>Sinh ảnh camera giả lập hoặc tải ảnh giao thông thật (.jpg/.png) để xem CNN trích xuất đặc trưng.</p>
+            </div>
+          </div>
+
+          <div class="inspector-controls">
+            <div class="slider-group">
+              <label for="cnn-sim-count">Sinh ảnh giả lập: <strong id="cnn-sim-count-val">22</strong> xe
+                <input id="cnn-sim-count" type="range" min="0" max="50" value="22">
+              </label>
+              <div class="preset-buttons">
+                <button id="cnn-gen-sample-btn" type="button" class="secondary-button">🎲 Sinh ảnh &amp; Dự
+                  đoán</button>
+                <label class="upload-label secondary-button">
+                  📁 Tải ảnh thật
+                  <input id="cnn-single-upload" type="file" accept="image/*" hidden>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="single-preview-row">
+            <div class="canvas-card">
+              <span>Ảnh gốc / Preview</span>
+              <canvas id="cnn-orig-canvas" width="160" height="160"></canvas>
+            </div>
+            <div class="canvas-card">
+              <span>Tensor đầu vào (32×32×3)</span>
+              <canvas id="cnn-tensor-canvas" width="128" height="128" class="pixelated"></canvas>
+            </div>
+            <div class="prediction-card">
+              <span>Kết quả suy luận CNN</span>
+              <div class="pred-main">
+                <strong id="cnn-pred-class">—</strong>
+                <span id="cnn-pred-count">— xe</span>
+              </div>
+              <div id="cnn-prob-bars" class="prob-bars"></div>
+              <small id="cnn-true-info" class="field-help"></small>
+            </div>
+          </div>
+
+          <div class="feature-maps-section">
+            <h4>Bản đồ đặc trưng tầng Conv2D (1) + ReLU — 8 filters (32×32)</h4>
+            <div id="conv1-maps" class="fmap-grid conv1-grid"></div>
+            <h4>Bản đồ đặc trưng tầng Conv2D (2) + ReLU — 16 filters (16×16)</h4>
+            <div id="conv2-maps" class="fmap-grid conv2-grid"></div>
+          </div>
+        </section>
+
+        <!-- 4-Way Intersection Camera Pipeline -> Fuzzy 3D -->
+        <section class="panel cnn-intersection-panel">
+          <div class="section-heading">
+            <div>
+              <h2>3. Pipeline Camera 4 hướng Ngã tư → Mô phỏng Fuzzy &amp; 3D</h2>
+              <p>Phân tích đồng thời ảnh camera 4 hướng Bắc, Nam, Đông, Tây bằng CNN rồi đẩy số xe ước lượng sang hệ
+                thống điều khiển đèn Fuzzy Mamdani.</p>
+            </div>
+            <div class="pipeline-actions">
+              <button id="cnn-gen-4cam-ns" type="button" class="chip-btn">Mẫu Cao điểm B–N</button>
+              <button id="cnn-gen-4cam-ew" type="button" class="chip-btn">Mẫu Cao điểm Đ–T</button>
+              <button id="cnn-gen-4cam-rand" type="button" class="secondary-button">🎲 Sinh 4 ảnh ngẫu nhiên</button>
+              <button id="cnn-run-4cam-btn" type="button" class="secondary-button">🔍 Chạy CNN 4 hướng</button>
+              <button id="cnn-push-fuzzy-btn" type="button">⚡ Đẩy sang Mô phỏng Fuzzy &amp; 3D</button>
+            </div>
+          </div>
+
+          <div id="cnn-4cam-grid" class="cam4-grid">
+            <div class="cam-card" data-dir="north">
+              <div class="cam-header"><strong>Hướng Bắc</strong><span class="cam-badge" id="cam-badge-north">—</span>
+              </div>
+              <canvas id="cam-canvas-north" width="128" height="128" class="pixelated"></canvas>
+              <div class="cam-controls">
+                <label class="upload-mini">📁 Chọn ảnh thật<input type="file" accept="image/*" data-dir="north"
+                    class="cam-file-input" hidden></label>
+                <span id="cam-pred-north" class="cam-pred-text">Chưa phân tích</span>
+              </div>
+            </div>
+            <div class="cam-card" data-dir="south">
+              <div class="cam-header"><strong>Hướng Nam</strong><span class="cam-badge" id="cam-badge-south">—</span>
+              </div>
+              <canvas id="cam-canvas-south" width="128" height="128" class="pixelated"></canvas>
+              <div class="cam-controls">
+                <label class="upload-mini">📁 Chọn ảnh thật<input type="file" accept="image/*" data-dir="south"
+                    class="cam-file-input" hidden></label>
+                <span id="cam-pred-south" class="cam-pred-text">Chưa phân tích</span>
+              </div>
+            </div>
+            <div class="cam-card" data-dir="east">
+              <div class="cam-header"><strong>Hướng Đông</strong><span class="cam-badge" id="cam-badge-east">—</span>
+              </div>
+              <canvas id="cam-canvas-east" width="128" height="128" class="pixelated"></canvas>
+              <div class="cam-controls">
+                <label class="upload-mini">📁 Chọn ảnh thật<input type="file" accept="image/*" data-dir="east"
+                    class="cam-file-input" hidden></label>
+                <span id="cam-pred-east" class="cam-pred-text">Chưa phân tích</span>
+              </div>
+            </div>
+            <div class="cam-card" data-dir="west">
+              <div class="cam-header"><strong>Hướng Tây</strong><span class="cam-badge" id="cam-badge-west">—</span>
+              </div>
+              <canvas id="cam-canvas-west" width="128" height="128" class="pixelated"></canvas>
+              <div class="cam-controls">
+                <label class="upload-mini">📁 Chọn ảnh thật<input type="file" accept="image/*" data-dir="west"
+                    class="cam-file-input" hidden></label>
+                <span id="cam-pred-west" class="cam-pred-text">Chưa phân tích</span>
+              </div>
+            </div>
+          </div>
+          <p id="cnn-4cam-status" class="field-help"></p>
+        </section>
+      </div>
     </section>
   </main>
+
   <script src="/static/app.js"></script>
   <script type="module" src="/static/simulator.js"></script>
+  <script src="/static/cnn.js"></script>
 </body>
+
 </html>
